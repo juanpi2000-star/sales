@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ventas Coca-Cola PRO</title>
+  <style>
+    body { font-family: Arial; background: #121212; color: #eee; margin: 0; }
+    h1 { text-align: center; font-size: 22px; }
+    .container { max-width: 100%; padding: 15px; }
+    input, select, button {
+      padding: 15px; margin: 5px 0; width: 100%; font-size: 16px;
+      border-radius: 8px; border: none;
+    }
+    input, select { background: #1e1e1e; color: white; }
+    button { background: #2e7d32; color: white; }
+    button:active { opacity: 0.8; }
+    .rapido { display: flex; gap: 10px; }
+    .rapido button { flex: 1; font-size: 20px; }
+    .fiado { background: #c62828; }
+    .pagar { background: #1565c0; }
+    .danger { background: #6a1b9a; }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { border: 1px solid #333; padding: 6px; text-align: center; }
+    th { background: #2e7d32; color: white; }
+
+    .resumen { margin-top: 15px; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>💰 Ventas Coca-Cola</h1>
+
+    <label>Día:</label>
+    <select id="dia">
+      <option>Lunes</option><option>Martes</option><option>Miércoles</option>
+      <option>Jueves</option><option>Viernes</option><option>Sábado</option><option>Domingo</option>
+    </select>
+
+    <input type="text" id="cliente" placeholder="Nombre (solo si es fiado)">
+
+    <div class="rapido">
+      <button onclick="ventaRapida(1,false)">+1</button>
+      <button onclick="ventaRapida(2,false)">+2</button>
+    </div>
+
+    <div class="rapido">
+      <button class="fiado" onclick="ventaRapida(1,true)">+1 FIADO</button>
+      <button class="fiado" onclick="ventaRapida(2,true)">+2 FIADO</button>
+    </div>
+
+    <input type="number" id="cantidad" placeholder="Cantidad manual">
+
+    <button onclick="agregarVenta(false)">Agregar manual</button>
+    <button class="fiado" onclick="agregarVenta(true)">Agregar FIADO</button>
+    <button class="danger" onclick="reiniciarSemana()">Reiniciar semana</button>
+    <button onclick="deshacerReset()">Deshacer borrado</button>
+    <button onclick="descargarCSV()">Descargar</button>
+
+    <table id="tabla">
+      <thead>
+        <tr>
+          <th>Día</th>
+          <th>Cant</th>
+          <th>Tipo</th>
+          <th>Cliente</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <h3>📒 Deudores</h3>
+    <table id="deudores">
+      <thead>
+        <tr>
+          <th>Nombre</th>
+          <th>Debe</th>
+          <th>Acción</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <div class="resumen">
+      <p id="totalVentas"></p>
+      <p id="totalGanancia"></p>
+      <p id="totalFiado"></p>
+    </div>
+  </div>
+
+<script>
+let ventas = JSON.parse(localStorage.getItem('ventas')) || [];
+let backup = null;
+const PRECIO = 1000;
+
+function guardar() {
+  localStorage.setItem('ventas', JSON.stringify(ventas));
+}
+
+function ventaRapida(cant, fiado) {
+  const dia = document.getElementById('dia').value;
+  const cliente = document.getElementById('cliente').value;
+  ventas.push({ dia, cantidad: cant, fiado, cliente });
+  guardar();
+  mostrar();
+}
+
+function agregarVenta(fiado) {
+  const dia = document.getElementById('dia').value;
+  const cantidad = parseInt(document.getElementById('cantidad').value);
+  const cliente = document.getElementById('cliente').value;
+  if (isNaN(cantidad)) return alert('Ingresa cantidad');
+  ventas.push({ dia, cantidad, fiado, cliente });
+  guardar();
+  mostrar();
+}
+
+function mostrar() {
+  const tbody = document.querySelector('#tabla tbody');
+  const deudoresBody = document.querySelector('#deudores tbody');
+  tbody.innerHTML = '';
+  deudoresBody.innerHTML = '';
+
+  let total = 0;
+  let dinero = 0;
+  let fiadoTotal = 0;
+  let deudas = {};
+
+  ventas.forEach(v => {
+    const t = v.cantidad * PRECIO;
+    total += v.cantidad;
+
+    if (v.fiado) {
+      fiadoTotal += t;
+      if (v.cliente) {
+        deudas[v.cliente] = (deudas[v.cliente] || 0) + t;
+      }
+    } else {
+      dinero += t;
+    }
+
+    tbody.innerHTML += `<tr>
+      <td>${v.dia}</td>
+      <td>${v.cantidad}</td>
+      <td>${v.fiado ? 'Fiado' : 'Pagado'}</td>
+      <td>${v.cliente || '-'}</td>
+      <td>$${t}</td>
+    </tr>`;
+  });
+
+  Object.keys(deudas).forEach(nombre => {
+    deudoresBody.innerHTML += `<tr>
+      <td>${nombre}</td>
+      <td>$${deudas[nombre]}</td>
+      <td><button class="pagar" onclick="pagar('${nombre}')">Pagó</button></td>
+    </tr>`;
+  });
+
+  document.getElementById('totalVentas').innerText = 'Total bebidas: ' + total;
+  document.getElementById('totalGanancia').innerText = 'Ganancia: $' + dinero;
+  document.getElementById('totalFiado').innerText = 'Fiado: $' + fiadoTotal;
+}
+
+function pagar(nombre) {
+  ventas = ventas.map(v => {
+    if (v.cliente === nombre && v.fiado) {
+      return { ...v, fiado: false };
+    }
+    return v;
+  });
+  guardar();
+  mostrar();
+}
+
+function reiniciarSemana() {
+  backup = [...ventas];
+  ventas = [];
+  localStorage.removeItem('ventas');
+  mostrar();
+  alert('Semana reiniciada');
+}
+
+function deshacerReset() {
+  if (backup && backup.length > 0) {
+    ventas = [...backup];
+    guardar();
+    mostrar();
+    alert('Datos recuperados');
+  } else {
+    alert('Nada que recuperar');
+  }
+}
+
+function descargarCSV() {
+  let csv = 'Dia,Cantidad,Tipo,Cliente,Total\n';
+  ventas.forEach(v => {
+    csv += `${v.dia},${v.cantidad},${v.fiado ? 'Fiado' : 'Pagado'},${v.cliente || ''},${v.cantidad * PRECIO}\n`;
+  });
+
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'ventas.csv';
+  a.click();
+}
+
+mostrar();
+</script>
+</body>
+</html>
